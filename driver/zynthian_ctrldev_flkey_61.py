@@ -1,0 +1,126 @@
+#!/usr/bin/python3
+# -*- coding: utf-8 -*-
+# ******************************************************************************
+# Zynthian control device driver for Novation FLkey 61 (standalone / MIDI port)
+#
+# Uses the FLkey's normal MIDI port ("FLkey 61 IN 1"), not the FL Studio DAW port.
+# Only MIDI channel 16 (the FLkey's buttons) is unrouted from chains, so keys,
+# pads, wheels and knobs keep playing/controlling the synths as usual.
+#
+# Button map (CC on channel 16, value 127 = press, 0 = release):
+#   Channel Rack Up   CC104 -> ARROW_UP
+#   Channel Rack Down CC105 -> ARROW_DOWN
+#   Mixer Left        CC52  -> BACK
+#   Mixer Right       CC51  -> SELECT (hold >0.5s = bold select / options)
+#   Preset Up         CC106 -> previous preset of active chain
+#   Preset Down       CC107 -> next preset of active chain
+#   Score Log         CC118 -> main MENU
+#   Record            CC117 -> TOGGLE_RECORD (audio recorder)
+#   Shift+Quantise    CC74  -> mixer screen
+#   Shift+Metronome   CC75  -> tempo screen
+#   Shift+Undo        CC76  -> ALL_NOTES_OFF (panic)
+#   Shift+Redo        CC77  -> chain control screen (current synth's parameters)
+# Knobs 1-4 (CC21-24, channel 1) -> the 4 on-screen controllers (ZYNPOT_ABS).
+# Knobs 5-8 are left alone so they can be MIDI-learned to anything.
+#
+# Local addition (not part of upstream Zynthian). Backup copy kept in
+# /zynthian/config/local-patches/.
+# ******************************************************************************
+
+import logging
+from time import time
+
+from zyngine.ctrldev.zynthian_ctrldev_base import zynthian_ctrldev_base
+
+
+class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
+
+    dev_ids = ["FLkey 61 IN 1"]
+    driver_name = "FLkey 61"
+    driver_description = "Novation FLkey 61 (standalone): navigation buttons, presets, knobs 1-4 -> on-screen controls"
+
+    # Unroute only MIDI channel 16 (bit 15) from chains: FLkey buttons live there.
+    unroute_from_chains = 0b1000000000000000
+
+    BUTTON_CH = 15          # MIDI channel 16 (0-based)
+    KNOB_CH = 0             # MIDI channel 1
+    SELECT_HOLD = 0.5       # seconds for a "bold" select
+
+    BUTTON_CUIA = {
+        104: "ARROW_UP",
+        105: "ARROW_DOWN",
+        52: "BACK",
+        118: "MENU",
+        117: "TOGGLE_RECORD",
+        74: "SCREEN_MIXER",
+        75: "TEMPO",
+        76: "ALL_NOTES_OFF",
+        77: "CHAIN_CONTROL",
+    }
+    # Shift functions also fire the shared button's CC right after; ignore those.
+    SHIFT_COMPANION = {76: 118, 77: 117}
+
+    def __init__(self, state_manager, idev_in, idev_out=None):
+        super().__init__(state_manager, idev_in, idev_out)
+        self.select_pressed_at = None
+        self.suppress = {}          # ccnum -> suppress-until timestamp
+
+    def midi_event(self, ev):
+        if len(ev) < 3:
+            return False
+        evtype = (ev[0] >> 4) & 0x0F
+        chan = ev[0] & 0x0F
+        if evtype != 0xB:
+            return False            # notes, pitch bend, aftertouch, clock: untouched
+        ccnum = ev[1] & 0x7F
+        ccval = ev[2] & 0x7F
+
+        if chan == self.BUTTON_CH:
+            try:
+                self.handle_button(ccnum, ccval)
+            except Exception as e:
+                logging.error(f"FLkey button CC{ccnum}: {e}")
+            return True
+
+        if chan == self.KNOB_CH and 21 <= ccnum <= 24:
+            # Absolute knob -> on-screen controller 0..3. Also still reaches the
+            # synth as CC21-24 (normally unassigned CCs), which is harmless.
+            self.state_manager.send_cuia("ZYNPOT_ABS", [ccnum - 21, ccval / 127.0])
+            return False
+
+        return False
+
+    def handle_button(self, ccnum, ccval):
+        now = time()
+        if self.suppress.get(ccnum, 0) > now:
+            return
+        if ccnum == 51:             # Mixer Right = SELECT (short / bold)
+            if ccval > 0:
+                self.select_pressed_at = now
+            elif self.select_pressed_at is not None:
+                held = now - self.select_pressed_at
+                self.select_pressed_at = None
+                self.state_manager.send_cuia("ZYNSWITCH", [3, "B" if held >= self.SELECT_HOLD else "S"])
+            return
+        if ccval == 0:
+            return
+        if ccnum in self.SHIFT_COMPANION:
+            self.suppress[self.SHIFT_COMPANION[ccnum]] = now + 0.3
+        if ccnum in (106, 107):
+            self.step_preset(-1 if ccnum == 106 else 1)
+        elif ccnum in self.BUTTON_CUIA:
+            self.state_manager.send_cuia(self.BUTTON_CUIA[ccnum])
+
+    def step_preset(self, step):
+        chain = self.chain_manager.get_active_chain()
+        if not chain:
+            return
+        for proc in chain.get_processors():
+            if getattr(proc, "preset_list", None):
+                n = len(proc.preset_list)
+                idx = max(0, min(n - 1, proc.preset_index + step))
+                if idx != proc.preset_index:
+                    proc.set_preset(idx)
+                    logging.info(f"FLkey: preset {idx + 1}/{n} '{proc.preset_list[idx][2]}'")
+                    self.state_manager.send_cuia("REFRESH_SCREEN")
+                return

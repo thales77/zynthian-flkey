@@ -1,0 +1,16 @@
+diff --git a/zynlibs/zynseq/zynseq.h b/zynlibs/zynseq/zynseq.h
+index 94c3f621..b28c0c27 100644
+--- a/zynlibs/zynseq/zynseq.h
++++ b/zynlibs/zynseq/zynseq.h
+@@ -1321,6 +1321,11 @@ bool isSolo(uint8_t scene, uint8_t phrase, uint8_t sequence, uint16_t track);
+ 
+ // ** Transport control **
+ 
++/** @brief  Get transport state
++    @retval uint8_t Transport state
++ **/
++uint8_t getTransportState();
++
+ /** @brief  Start local transport rolling
+     @param  id Id  of client requesting change
+  **/
