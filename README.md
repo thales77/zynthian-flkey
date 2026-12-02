@@ -80,8 +80,12 @@ It checks, and fixes only if needed:
 | Shift + Redo | current chain's controls |
 | Knobs 1–4 | the 4 on-screen controllers |
 | Knobs 5–8 | free for MIDI learn |
+| Faders 1–8 | volume of mixer strips 1–8, chains in screen order (needs **Fader Custom** mode) |
+| Master fader | main output volume (needs **Fader Custom** mode) |
 
-The knobs must be in **Pot Custom** mode, which is the factory default for standalone use.
+The knobs must be in **Pot Custom** mode, which is the factory default for standalone use. For the faders, hold **Shift** and press the fader-mode button labelled **Custom**.
+
+How the faders work: in Fader Custom mode they send CC 71–79 on channel 1, the same channel as the keys, so on their own they would reach the synths. The driver installs a router-level MIDI filter map, equivalent to `MAP CH#0 CC#71:79 => CH#15 CC#81:89`, which moves them to channel 16 before routing. CC 74–77 on channel 16 are already the Shift functions, hence 81–89. It sets the level through each chain's mixer `level` controller, so the on-screen mixer follows. Snapshots carry their own MIDI filter rules, usually empty, and reloading them rebuilds the filter. The driver therefore wraps `state_manager.init_midi_filter` and re-applies the map after every rebuild. A rule in the MIDI profile file alone would be lost on the next snapshot load.
 
 ### FLkey 61 standalone MIDI reference (measured)
 
@@ -102,7 +106,7 @@ The knobs must be in **Pot Custom** mode, which is the factory default for stand
 
 The FLkey also sends MIDI clock (`F8`) continuously; it can be turned off in its Settings menu.
 
-**Recommendation:** leave the faders in their default **Mixer Volume** mode. In Fader Custom mode CC 71–79 reach the synths, where they typically control resonance, attack, release and cutoff. To use the faders as Zynthian's mixer, move them to channel 16 with Novation Components (web version works in Chrome/Chromium, including on Linux) and extend the driver.
+The fader buttons under the faders are not used. In Fader Custom mode, at least one of them sends CC 11/12 on channel 1, and CC 11 (Expression) at 0 can silence a synth.
 
 ## Other settings
 

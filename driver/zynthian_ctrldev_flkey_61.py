@@ -23,6 +23,15 @@
 # Knobs 1-4 (CC21-24, channel 1) -> the 4 on-screen controllers (ZYNPOT_ABS).
 # Knobs 5-8 are left alone so they can be MIDI-learned to anything.
 #
+# Faders (FLkey "Fader Custom" mode: Shift + the Custom fader-mode button) send
+# CC71-79 on channel 1, which would reach the synths. The driver installs a
+# zynmidirouter filter map (same as the rule "MAP CH#0 CC#71:79 => CH#15 CC#81:89")
+# so they are moved to channel 16 before routing, and re-installs it whenever
+# Zynthian reloads its MIDI filter (snapshots carry their own, usually empty, rules).
+# (CC74-77 on ch16 are already the Shift functions, hence 81-89.)
+#   Faders 1-8   CC81-88 -> level of mixer strips 1-8 (chains in screen order)
+#   Master fader CC89    -> main output level
+#
 # Local addition (not part of upstream Zynthian). Backup copy kept in
 # /zynthian/config/local-patches/.
 # ******************************************************************************
@@ -31,6 +40,7 @@ import logging
 from time import time
 
 from zyngine.ctrldev.zynthian_ctrldev_base import zynthian_ctrldev_base
+from zyncoder.zyncore import lib_zyncore
 
 
 class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
@@ -64,6 +74,32 @@ class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
         super().__init__(state_manager, idev_in, idev_out)
         self.select_pressed_at = None
         self.suppress = {}          # ccnum -> suppress-until timestamp
+        self._orig_init_midi_filter = None
+
+    def init(self):
+        super().init()
+        self.apply_fader_map()
+        # Re-apply after Zynthian rebuilds its MIDI filter (e.g. on snapshot load)
+        sm = self.state_manager
+        if self._orig_init_midi_filter is None:
+            self._orig_init_midi_filter = sm.init_midi_filter
+
+            def init_midi_filter_with_faders():
+                self._orig_init_midi_filter()
+                self.apply_fader_map()
+            sm.init_midi_filter = init_midi_filter_with_faders
+
+    def end(self):
+        if self._orig_init_midi_filter is not None:
+            self.state_manager.init_midi_filter = self._orig_init_midi_filter
+            self._orig_init_midi_filter = None
+        for i in range(9):
+            lib_zyncore.del_midi_filter_cc_map(self.KNOB_CH, 71 + i)
+        super().end()
+
+    def apply_fader_map(self):
+        for i in range(9):
+            lib_zyncore.set_midi_filter_cc_map(self.KNOB_CH, 71 + i, self.BUTTON_CH, self.FADER_FIRST + i)
 
     def midi_event(self, ev):
         if len(ev) < 3:
@@ -90,7 +126,12 @@ class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
 
         return False
 
+    FADER_FIRST = 81        # CC on ch16 after the MIDI filter remap (81-88 strips, 89 main)
+
     def handle_button(self, ccnum, ccval):
+        if self.FADER_FIRST <= ccnum <= self.FADER_FIRST + 8:
+            self.set_fader(ccnum - self.FADER_FIRST, ccval)
+            return
         now = time()
         if self.suppress.get(ccnum, 0) > now:
             return
@@ -124,3 +165,14 @@ class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
                     logging.info(f"FLkey: preset {idx + 1}/{n} '{proc.preset_list[idx][2]}'")
                     self.state_manager.send_cuia("REFRESH_SCREEN")
                 return
+
+    def set_fader(self, idx, ccval):
+        """idx 0-7 = mixer strips in screen order (main excluded), 8 = main output"""
+        chains = self.chain_manager.chains
+        if idx == 8:
+            chain = chains.get(0)
+        else:
+            strips = [c for cid, c in chains.items() if cid != 0 and c.zynmixer_proc]
+            chain = strips[idx] if idx < len(strips) else None
+        if chain and chain.zynmixer_proc:
+            chain.zynmixer_proc.controllers_dict["level"].set_value(ccval / 127.0)
