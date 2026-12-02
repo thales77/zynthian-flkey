@@ -1,12 +1,12 @@
-# Zynthian on a Raspberry Pi 3 + Novation FLkey 61
+# Zynthian on a Raspberry Pi + Novation FLkey 61
 
-A standalone hardware synth: [Zynthian](https://zynthian.org) running on a Raspberry Pi 3 Model B (1 GB), played and controlled from a Novation FLkey 61. This repo holds the custom FLkey driver, the local fixes, the settings that made it stable, and the diagnostic tools used along the way.
+A standalone hardware synth: [Zynthian](https://zynthian.org) running on a Raspberry Pi 5 (4 GB, originally a Pi 3 Model B with 1 GB), played and controlled from a Novation FLkey 61. This repo holds the custom FLkey driver, the local fixes, the settings that made it stable, and the diagnostic tools used along the way.
 
 ## Hardware
 
 | Part | Notes |
 |---|---|
-| Raspberry Pi 3 Model B (1 GB) | ZynthianOS 2610, `vangelis` branch |
+| Raspberry Pi 5 (4 GB) | ZynthianOS 2610, `vangelis` branch. Official 27 W supply, no cooler. Was a Pi 3 Model B (1 GB) until 2026-12-02 |
 | Waveshare PCM5122 I²S DAC HAT | Appears as card `IQaudIODAC`. Configured in Zynthian as **IQAudio DAC+**. |
 | Freenove 5" DSI touchscreen | 800×480, auto-detected (`vc4-kms-v3d`); wiring layout `TOUCH_ONLY` |
 | Novation FLkey 61 | USB to the Pi (MIDI only) |
@@ -14,11 +14,17 @@ A standalone hardware synth: [Zynthian](https://zynthian.org) running on a Raspb
 
 ### Why a DAC HAT instead of USB audio
 
-With the Scarlett as the Pi's USB sound card, audio clicked whenever sound played. The Pi 3's USB controller (`dwc_otg`) also carries Ethernet, and that combination isn't reliable for USB audio. Moving the output to an I²S DAC removed the clicks completely, with JACK at 256 frames × 2 periods (~11 ms).
+With the Scarlett as the Pi's USB sound card, audio clicked whenever sound played. The Pi 3's USB controller (`dwc_otg`) also carries Ethernet, and that combination isn't reliable for USB audio. Moving the output to an I²S DAC removed the clicks completely, with JACK at 256 frames × 2 periods (~11 ms) on the Pi 3; 128 frames on the Pi 5.
 
 ### Scarlett 18i8 Gen2 without Focusrite Control
 
 On every power-up the Scarlett reverts to the routing stored inside it. The Linux `scarlett2` driver can change the routing live, but it can't save it. The stored routing mixes Analogue 1+2 into both monitor outputs (mono), so the DAC goes into **inputs 1/2** and works with no computer attached.
+
+### Moving from the Pi 3 to the Pi 5
+
+The same SD card boots on both: the Zynthian image ships the Pi 5 kernel (`kernel_2712.img`) and `[pi5]` sections in `config.txt`. The swap was just moving the card, the DAC HAT and the screen (Pi 5 display cable, 22→15 pin). Snapshots, Wi-Fi, SSH and the local fixes all carried over.
+
+Measured on the Pi 5 with no cooler under the DAC HAT: 51 °C idle and 68 °C peak while playing Pianoteq, SO-kl5, AVL drums, ZynAddSubFX and TAL Reverb together, with no throttling. Load stayed under one core. JACK runs at **128 frames × 2** (~5.3 ms) with zero XRUNs. On the Pi 3, 256 was the minimum, and loading or swapping sounds with about 200 MB free sometimes froze JACK.
 
 ## Repository layout
 
@@ -109,7 +115,7 @@ The FLkey also sends MIDI clock (`F8`) continuously; it can be turned off in its
 - **Buttons stop working after unplugging and replugging the FLkey.** On replug, Zynthian applies the saved device state instead of autoloading drivers. If that state was saved before the driver existed, the FLkey comes back without it. Save a new snapshot, or run `systemctl restart zynthian`. You can test without touching the keyboard: `python3 tools/sendcc.py ZynMidiRouter:devN_in bf767f bf7600` sends Score Log, which should open the menu.
 - **"Keys play but no sound"**: `tools/keytest.py` shows whether notes arrive and reach the synth; `tools/stagetest.py` measures the level at synth → effect → mixer.
 - **Stray recordings**: the Record button starts an audio recording in `/zynthian/zynthian-my-data/capture/`. Stop one remotely with `oscsend localhost 1370 /cuia/stop_audio_record`.
-- **Pianoteq** is too heavy for a Pi 3: its RPC server times out and JACK reports hundreds of XRUNs.
+- **Pianoteq** is too heavy for a Pi 3: its RPC server times out and JACK reports hundreds of XRUNs. On the Pi 5 it uses about 17 % of one core.
 - **FLkey screen and lights go dark when holding Shift or pressing Settings.** This happens on a laptop too, so it's the FLkey itself. Try a firmware update or factory reset in Novation Components. Bootloader mode: hold Octave + and Octave − while plugging in.
 - Over SSH, use `pkill -x name`, not `pkill -f pattern`, which can match and kill your own SSH session.
 

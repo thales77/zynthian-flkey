@@ -6,7 +6,7 @@
 export SOUNDCARD_NAME="IQAudio DAC+"
 export SOUNDCARD_CONFIG="dtoverlay=iqaudio-dacplus"
 export SOUNDCARD_MIXER=""
-export JACKD_OPTIONS="-P 70 -s -S -d alsa -d hw:IQaudIODAC -r 48000 -p 256 -n 2 -o 2 -X raw"
+export JACKD_OPTIONS="-P 70 -s -S -d alsa -d hw:IQaudIODAC -r 48000 -p 128 -n 2 -o 2 -X raw"
 
 # Freenove 5" DSI touchscreen: auto-detected by vc4-kms-v3d
 export DISPLAY_NAME="Generic HDMI Display"
