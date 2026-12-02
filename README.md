@@ -82,6 +82,8 @@ It checks, and fixes only if needed:
 | Knobs 5–8 | free for MIDI learn |
 | Faders 1–8 | volume of mixer strips 1–8, chains in screen order (needs **Fader Custom** mode) |
 | Master fader | main output volume (needs **Fader Custom** mode) |
+| Fader buttons 1–8 | mute / unmute mixer strips 1–8 (needs **Fader Custom** mode) |
+| Master fader button | mute / unmute the main output (needs **Fader Custom** mode) |
 
 The knobs must be in **Pot Custom** mode, which is the factory default for standalone use. For the faders, hold **Shift** and press the fader-mode button labelled **Custom**.
 
@@ -95,7 +97,7 @@ How the faders work: in Fader Custom mode they send CC 71–79 on channel 1, the
 | Pads | notes ch 10 |
 | Knobs 1–8 (Pot Custom) | CC 21–28 ch 1 |
 | Faders 1–8 + master (Fader Custom only) | CC 71–79 ch 1; the default Mixer Volume mode sends nothing |
-| Fader buttons | CC 11 / 12 ch 1 (⚠ CC 11 = Expression, value 0 can silence a synth) |
+| Fader buttons 1–8 + master (Fader Custom) | CC 11–19 ch 1, toggles 127/0; the driver remaps them, since CC 11 = Expression |
 | Play / Stop | MIDI Start `FA` / Stop `FC` |
 | Record / Score Log | CC 117 / 118 ch 16 |
 | Preset ▲ / ▼ | CC 106 / 107 ch 16 |
@@ -106,7 +108,7 @@ How the faders work: in Fader Custom mode they send CC 71–79 on channel 1, the
 
 The FLkey also sends MIDI clock (`F8`) continuously; it can be turned off in its Settings menu.
 
-The fader buttons under the faders are not used. In Fader Custom mode, at least one of them sends CC 11/12 on channel 1, and CC 11 (Expression) at 0 can silence a synth.
+The fader buttons are toggle buttons that send CC 11–19 on channel 1, alternating between 127 and 0. CC 11 is Expression, and a value of 0 can silence a synth, so the driver also remaps them to CC 91–99 on channel 16. It treats every message as one press, which toggles the strip's mixer `mute` controller. That keeps it in step with mutes set on the touchscreen.
 
 ## Other settings
 

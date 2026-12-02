@@ -31,6 +31,10 @@
 # (CC74-77 on ch16 are already the Shift functions, hence 81-89.)
 #   Faders 1-8   CC81-88 -> level of mixer strips 1-8 (chains in screen order)
 #   Master fader CC89    -> main output level
+# Fader buttons (toggle buttons, CC11-19 on channel 1; CC11 = Expression would
+# silence synths) are remapped the same way to CC91-99 on channel 16:
+#   Fader buttons 1-8 CC91-98 -> toggle mute of mixer strips 1-8
+#   Master button     CC99    -> toggle mute of the main output
 #
 # Local addition (not part of upstream Zynthian). Backup copy kept in
 # /zynthian/config/local-patches/.
@@ -95,11 +99,13 @@ class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
             self._orig_init_midi_filter = None
         for i in range(9):
             lib_zyncore.del_midi_filter_cc_map(self.KNOB_CH, 71 + i)
+            lib_zyncore.del_midi_filter_cc_map(self.KNOB_CH, 11 + i)
         super().end()
 
     def apply_fader_map(self):
         for i in range(9):
             lib_zyncore.set_midi_filter_cc_map(self.KNOB_CH, 71 + i, self.BUTTON_CH, self.FADER_FIRST + i)
+            lib_zyncore.set_midi_filter_cc_map(self.KNOB_CH, 11 + i, self.BUTTON_CH, self.MUTE_FIRST + i)
 
     def midi_event(self, ev):
         if len(ev) < 3:
@@ -127,10 +133,15 @@ class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
         return False
 
     FADER_FIRST = 81        # CC on ch16 after the MIDI filter remap (81-88 strips, 89 main)
+    MUTE_FIRST = 91         # fader buttons after the remap (91-98 strips, 99 main)
 
     def handle_button(self, ccnum, ccval):
         if self.FADER_FIRST <= ccnum <= self.FADER_FIRST + 8:
             self.set_fader(ccnum - self.FADER_FIRST, ccval)
+            return
+        if self.MUTE_FIRST <= ccnum <= self.MUTE_FIRST + 8:
+            # Toggle buttons: every message (127 or 0) is one press
+            self.toggle_mute(ccnum - self.MUTE_FIRST)
             return
         now = time()
         if self.suppress.get(ccnum, 0) > now:
@@ -166,7 +177,7 @@ class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
                     self.state_manager.send_cuia("REFRESH_SCREEN")
                 return
 
-    def set_fader(self, idx, ccval):
+    def get_strip_chain(self, idx):
         """idx 0-7 = mixer strips in screen order (main excluded), 8 = main output"""
         chains = self.chain_manager.chains
         if idx == 8:
@@ -175,4 +186,16 @@ class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
             strips = [c for cid, c in chains.items() if cid != 0 and c.zynmixer_proc]
             chain = strips[idx] if idx < len(strips) else None
         if chain and chain.zynmixer_proc:
+            return chain
+        return None
+
+    def set_fader(self, idx, ccval):
+        chain = self.get_strip_chain(idx)
+        if chain:
             chain.zynmixer_proc.controllers_dict["level"].set_value(ccval / 127.0)
+
+    def toggle_mute(self, idx):
+        chain = self.get_strip_chain(idx)
+        if chain:
+            zctrl = chain.zynmixer_proc.controllers_dict["mute"]
+            zctrl.set_value(0 if zctrl.value else 1)
