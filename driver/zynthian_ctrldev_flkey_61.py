@@ -20,7 +20,9 @@
 #   Shift+Metronome   CC75  -> tempo screen
 #   Shift+Undo        CC76  -> ALL_NOTES_OFF (panic)
 #   Shift+Redo        CC77  -> chain control screen (current synth's parameters)
-# Knobs 1-4 (CC21-24, channel 1) -> the 4 on-screen controllers (ZYNPOT_ABS).
+# Knobs 1-4 (CC21-24, channel 1) -> the 4 on-screen controllers. On a synth's
+# parameter page the value is set directly (the GUI's own ZYNPOT_ABS is ignored in
+# the touch-only "select" mode and waits for pickup); elsewhere ZYNPOT_ABS is sent.
 # Knobs 5-8 are left alone so they can be MIDI-learned to anything.
 #
 # Faders (FLkey "Fader Custom" mode: Shift + the Custom fader-mode button) send
@@ -45,6 +47,7 @@ from time import time
 
 from zyngine.ctrldev.zynthian_ctrldev_base import zynthian_ctrldev_base
 from zyncoder.zyncore import lib_zyncore
+from zyngui import zynthian_gui_config
 
 
 class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
@@ -127,7 +130,11 @@ class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
         if chan == self.KNOB_CH and 21 <= ccnum <= 24:
             # Absolute knob -> on-screen controller 0..3. Also still reaches the
             # synth as CC21-24 (normally unassigned CCs), which is harmless.
-            self.state_manager.send_cuia("ZYNPOT_ABS", [ccnum - 21, ccval / 127.0])
+            try:
+                if not self.set_screen_param(ccnum - 21, ccval / 127.0):
+                    self.state_manager.send_cuia("ZYNPOT_ABS", [ccnum - 21, ccval / 127.0])
+            except Exception as e:
+                logging.error(f"FLkey knob CC{ccnum}: {e}")
             return False
 
         return False
@@ -199,3 +206,19 @@ class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
         if chain:
             zctrl = chain.zynmixer_proc.controllers_dict["mute"]
             zctrl.set_value(0 if zctrl.value else 1)
+
+
+    def set_screen_param(self, i, val):
+        """Set on-screen controller i (0-3) of a synth parameter page directly.
+        Returns False if the current screen isn't a parameter page."""
+        zyngui = zynthian_gui_config.zyngui
+        scr = zyngui.get_current_screen_obj()
+        page = getattr(scr, "subscreen", scr)
+        if type(page).__name__ != "zynthian_gui_control":
+            return False
+        ctrls = getattr(page, "zgui_controllers", None) or []
+        if i >= len(ctrls) or not ctrls[i].zctrl:
+            return True     # parameter page, but no control in that slot
+        zctrl = ctrls[i].zctrl
+        zctrl.set_value(zctrl.value_min + val * zctrl.value_range)
+        return True

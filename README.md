@@ -78,14 +78,14 @@ It checks, and fixes only if needed:
 | Shift + Metronome | tempo screen |
 | Shift + Undo | all notes off (panic) |
 | Shift + Redo | current chain's controls |
-| Knobs 1–4 | the 4 on-screen controllers |
+| Knobs 1–4 | the 4 parameters shown on screen (on a synth's parameter page the value jumps to the knob position) |
 | Knobs 5–8 | free for MIDI learn |
 | Faders 1–8 | volume of mixer strips 1–8, chains in screen order (needs **Fader Custom** mode) |
 | Master fader | main output volume (needs **Fader Custom** mode) |
 | Fader buttons 1–8 | mute / unmute mixer strips 1–8 (needs **Fader Custom** mode) |
 | Master fader button | mute / unmute the main output (needs **Fader Custom** mode) |
 
-The knobs must be in **Pot Custom** mode, which is the factory default for standalone use. For the faders, hold **Shift** and press the fader-mode button labelled **Custom**.
+The knobs must be in **Pot Custom** mode, which is the factory default for standalone use. On a synth's parameter page the driver sets the 4 shown parameters directly, because Zynthian's own `ZYNPOT_ABS` handling is ignored while the page is in its touch-only "select" mode and otherwise waits for pickup. On other screens it sends `ZYNPOT_ABS`. For the faders, hold **Shift** and press the fader-mode button labelled **Custom**.
 
 How the faders work: in Fader Custom mode they send CC 71–79 on channel 1, the same channel as the keys, so on their own they would reach the synths. The driver installs a router-level MIDI filter map, equivalent to `MAP CH#0 CC#71:79 => CH#15 CC#81:89`, which moves them to channel 16 before routing. CC 74–77 on channel 16 are already the Shift functions, hence 81–89. It sets the level through each chain's mixer `level` controller, so the on-screen mixer follows. Snapshots carry their own MIDI filter rules, usually empty, and reloading them rebuilds the filter. The driver therefore wraps `state_manager.init_midi_filter` and re-applies the map after every rebuild. A rule in the MIDI profile file alone would be lost on the next snapshot load.
 
