@@ -103,6 +103,8 @@ Pads, in the pad modes **Channel Rack**, **Instrument** and **Sequencer**:
 | Bottom 7 (white while ALT is on) | ALT mode | help |
 | Bottom 8 (red) | all notes off | all sounds off |
 
+Selecting an instrument while the pattern editor is open reopens the editor on that instrument's pattern in the same launcher row, so what you play is what is shown and recorded. If the loop is playing, the pattern left behind keeps looping and the new one starts in sync with Record still armed, so parts can be loop-recorded one after another.
+
 In pad mode **Pattern** the pads are the launcher: 2 phrases × 8 chains. **Play** starts or stops all the patterns in the row of the pad touched last (top row until a pad is touched), **Stop** stops every pattern. In **Custom**, **Scale Chord** and **User Chord** the pads play notes through the MIDI port as before.
 
 The FLkey's screen shows the instrument or preset just selected, metronome and quantise changes, and the name and value of the parameter a knob or fader moves.

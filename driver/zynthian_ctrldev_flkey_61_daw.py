@@ -364,6 +364,24 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
         elif zyngui.current_screen in ("control", "chain_control"):
             # Already looking at an instrument's controls: show the new one's
             self.state_manager.send_cuia("CHAIN_CONTROL")
+        elif zyngui.current_screen in ("pattern_editor", "pated_cc"):
+            # In the piano roll: reopen it on the new instrument's pattern (same
+            # launcher row), so that is what gets shown, played and recorded
+            if isinstance(chain.midi_chan, int) and chain.midi_chan < 16:
+                scr = zyngui.get_current_screen_obj()
+                get_state = self.zynseq.libseq.getPlayState
+                stopped = (zynseq.SEQ_STOPPED, zynseq.SEQ_STOPPING, zynseq.SEQ_STOPPING_SYNC)
+                try:
+                    was_playing = get_state(self.zynseq.scene, scr.phrase, scr.sequence) not in stopped
+                    is_playing = get_state(self.zynseq.scene, scr.phrase, chain.midi_chan) not in stopped
+                except Exception:
+                    was_playing = is_playing = False
+                self.state_manager.send_cuia("SCREEN_ZYNPAD")
+                self.state_manager.send_cuia("SCREEN_PATTERN_EDITOR")
+                if was_playing and not is_playing:
+                    # Loop recording: the pattern left behind keeps looping, so
+                    # start the new one too (it joins in sync)
+                    self.state_manager.send_cuia("TOGGLE_PLAY")
         self.update_leds()
 
     def step_strip(self, step):
