@@ -495,10 +495,6 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
         scr = zynthian_gui_config.zyngui.get_current_screen_obj()
         return scr if hasattr(scr, "undo_pattern") else None
 
-    def launcher_active(self):
-        """Pads are the launcher and Play/Stop aren't needed by the pattern editor"""
-        return self.pad_layout == LAYOUT_PATTERNS and not self.get_pattern_editor()
-
     def clear_pattern(self):
         """Empty the pattern in the editor (Undo brings it back)"""
         pated = self.get_pattern_editor()
@@ -628,11 +624,10 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
             if ccval:
                 self.counting = False
                 self.pressed[("cc", ccnum)] = now
-                if self.launcher_active():
+                if not self.get_pattern_editor():
                     self.zynseq.libseq.stop()       # every pattern
                     self.notify("Launcher", "all stopped")
-                else:
-                    cuia("STOP")
+                cuia("STOP")                        # the pattern being edited / audio player
             else:
                 t0 = self.pressed.pop(("cc", ccnum), None)
                 if t0 is not None and now - t0 >= HOLD_TIME:
@@ -665,8 +660,9 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
             else:
                 cuia("ARROW_LEFT" if ccnum == CC_PAGE_LEFT else "ARROW_RIGHT")
         elif ccnum == CC_PLAY:
-            if self.launcher_active():
-                # the phrase launcher starts/stops the whole row together
+            if not self.get_pattern_editor() and not self.shift:
+                # the phrase launcher starts/stops the whole row together,
+                # in any pad mode; Shift + Play is the audio player
                 phrase = min(self.phrase_row + self.scroll_v, max(0, self.zynseq.phrases - 1))
                 self.zynseq.libseq.togglePlayState(self.zynseq.scene, phrase, zynseq.PHRASE_CHANNEL)
                 self.notify("Launcher", f"row {phrase + 1}")

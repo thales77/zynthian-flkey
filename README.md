@@ -79,7 +79,7 @@ The FLkey has two USB MIDI ports. FL Studio gets its tight integration by switch
 | Preset ▲ / ▼ | previous / next preset of the active chain |
 | Page ◄ / ► | arrow left / right |
 | Shift + Page ◄ / ► | in the pattern editor: loop one bar shorter / longer (1 bar to 64 beats; won't shorten over notes) |
-| Play / Stop | play / stop; in the pattern editor, the pattern; in pad mode Pattern, Play starts/stops the whole launcher row, Stop stops every pattern. Hold Stop = all notes off |
+| Play / Stop | Play starts/stops the whole launcher row (all its patterns together), Stop stops every pattern and the audio player, in any pad mode. In the pattern editor they act on the pattern being edited only. Shift + Play = audio player play / stop. Hold Stop = all notes off |
 | Record | in the pattern editor: record what you play into the pattern; hold 1 s = clear the pattern (Undo brings it back). Elsewhere: audio recording (MIDI recording in ALT mode) |
 | Score Log | menu |
 | Metronome | metronome on / off. Hold = count-in on / off (on by default): with Record armed in the pattern editor, Play gives one full bar of clicks before the pattern starts, even if the metronome is off |
@@ -106,7 +106,7 @@ Pads, in the pad modes **Channel Rack**, **Instrument** and **Sequencer**:
 
 Selecting an instrument while the pattern editor is open reopens the editor on that instrument's pattern in the same launcher row, so what you play is what is shown and recorded. If the loop is playing, the pattern left behind keeps looping and the new one starts in sync with Record still armed, so parts can be loop-recorded one after another.
 
-In pad mode **Pattern** the pads are the launcher: 2 phrases × 8 chains. **Play** starts or stops all the patterns in the row of the pad touched last (top row until a pad is touched), **Stop** stops every pattern. In **Custom**, **Scale Chord** and **User Chord** the pads play notes through the MIDI port as before.
+In pad mode **Pattern** the pads are the launcher: 2 phrases × 8 chains. **Play** starts or stops all the patterns in the row of the pad touched last (top row until a pad is touched), **Stop** stops every pattern; both do the same in the other pad modes, outside the pattern editor. In **Custom**, **Scale Chord** and **User Chord** the pads play notes through the MIDI port as before.
 
 The FLkey's screen shows the instrument or preset just selected, metronome and quantise changes, and the name and value of the parameter a knob or fader moves.
 
