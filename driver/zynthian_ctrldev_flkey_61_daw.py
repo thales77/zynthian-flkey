@@ -18,9 +18,9 @@
 #   Preset Up/Down        previous / next preset of the active chain
 #   Page Left/Right       arrow left / right
 #   Play / Stop           play / stop (pattern editor: the pattern). Hold Stop = all notes off
-#   Record                record (pattern editor: record into the pattern)
+#   Record                record (pattern editor: record into the pattern; hold 1 s: clear the pattern)
 #   Score Log             menu
-#   Metronome             metronome on / off
+#   Metronome             metronome on / off; hold: count-in on / off
 #   Undo / Redo           undo / redo in the pattern editor
 #   Quantise              pattern editor: next quantisation setting; elsewhere: mixer
 #   Tap Tempo             tap tempo
@@ -40,8 +40,8 @@
 # ******************************************************************************
 
 import logging
-from time import time
-from threading import Timer
+from time import time, sleep
+from threading import Timer, Thread
 
 from zyngine.ctrldev.zynthian_ctrldev_base import zynthian_ctrldev_zynpad, zynthian_ctrldev_zynmixer
 from zyncoder.zyncore import lib_zyncore
@@ -89,6 +89,7 @@ CC_POT_LAYOUT = 0x09
 CC_FADER_LAYOUT = 0x0A
 
 HOLD_TIME = 0.5     # seconds for a "bold" press
+CLEAR_HOLD_TIME = 1.0   # seconds to hold Record to clear the pattern
 POT_STEP = 3        # pot travel (0-127 units) per list step
 
 # 7-bit RGB colours
@@ -143,6 +144,8 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
         self.pot_acc = [0] * 8
         self.pot_name = [None] * 8
         self.phrase_row = 0             # launcher row of the last pad touched
+        self.count_in = True            # recording in the pattern editor starts after a bar of clicks
+        self.counting = False           # a count-in is running
         super().__init__(state_manager, idev_in, idev_out)
         self.cols = 8
         self.rows = 2
@@ -495,6 +498,70 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
         """Pads are the launcher and Play/Stop aren't needed by the pattern editor"""
         return self.pad_layout == LAYOUT_PATTERNS and not self.get_pattern_editor()
 
+    def clear_pattern(self):
+        """Empty the pattern in the editor (Undo brings it back)"""
+        pated = self.get_pattern_editor()
+        if not pated:
+            return
+        libseq = self.zynseq.libseq
+        pated.save_pattern_snapshot(now=True, force=False)
+        libseq.clearPattern(pated.pattern)
+        pated.save_pattern_snapshot(now=True, force=True)
+        pated.redraw_pending = 3
+        if libseq.getPlayState(self.zynseq.scene, pated.phrase, pated.sequence) != zynseq.SEQ_STOPPED:
+            libseq.sendMidiCommand(0xB0 | pated.channel, 123, 0)    # all notes off
+        self.notify("Pattern cleared", "Undo restores")
+
+    def wants_count_in(self):
+        """Play pressed in the pattern editor, stopped, with Record armed"""
+        pated = self.get_pattern_editor()
+        return bool(pated and self.count_in and getattr(pated, "midi_record", False)
+                    and pated.get_playback_status() == zynseq.SEQ_STOPPED)
+
+    def run_count_in(self):
+        """Give one full bar of metronome clicks, then start the pattern.
+        A pattern starts on the sequencer's next bar line. With nothing else
+        playing, restarting the metronome restarts the clock, so the bar begins
+        at the key press; with other patterns looping, wait for their bar line."""
+        libseq = self.zynseq.libseq
+        zctrl = self.zynseq.zctrl_metro_mode
+        metro_was = zctrl.value
+        self.counting = True
+        try:
+            self.notify("Count-in", "1 bar")
+            limit = time() + 20
+            if metro_was:
+                zctrl.set_value(0)
+                sleep(0.06)
+            if libseq.getTransportState() == 0:
+                # clock stopped: it starts, on a bar line, with the metronome
+                zctrl.set_value(metro_was or 2)
+                sleep(0.1)
+            else:
+                zctrl.set_value(metro_was or 2)
+                beat = libseq.getBeat()
+                while self.counting and time() < limit:
+                    last, beat = beat, libseq.getBeat()
+                    if beat == 1 and last != 1:
+                        break
+                    sleep(0.005)
+            pated = self.get_pattern_editor()
+            if not self.counting or not pated:
+                return
+            self.state_manager.send_cuia("TOGGLE_PLAY")
+            if not metro_was:
+                # the click was only for the count-in: silence it once the pattern plays
+                while self.counting and time() < limit:
+                    if pated.get_playback_status() == zynseq.SEQ_PLAYING:
+                        break
+                    sleep(0.005)
+        except Exception as e:
+            logging.error(f"FLkey count-in: {e}")
+        finally:
+            if zctrl.value != metro_was:
+                zctrl.set_value(metro_was)
+            self.counting = False
+
     def handle_button(self, ccnum, ccval):
         now = time()
         cuia = self.state_manager.send_cuia
@@ -515,8 +582,30 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
                 if t0 is not None:
                     cuia("ZYNSWITCH", [3, "B" if now - t0 >= HOLD_TIME else "S"])
             return
+        if ccnum == CC_METRONOME:
+            if ccval:
+                self.pressed[("cc", ccnum)] = now
+            elif ("cc", ccnum) in self.pressed:
+                if now - self.pressed.pop(("cc", ccnum)) >= HOLD_TIME:
+                    self.count_in = not self.count_in
+                    self.notify("Count-in", "ON" if self.count_in else "OFF")
+                else:
+                    zctrl = self.zynseq.zctrl_metro_mode
+                    zctrl.set_value(0 if zctrl.value else 2)
+                    self.notify("Metronome", "ON" if zctrl.value else "OFF")
+            return
+        if ccnum == CC_RECORD and self.get_pattern_editor():
+            if ccval:
+                self.pressed[("cc", ccnum)] = now
+            elif ("cc", ccnum) in self.pressed:
+                if now - self.pressed.pop(("cc", ccnum)) >= CLEAR_HOLD_TIME:
+                    self.clear_pattern()
+                else:
+                    cuia("TOGGLE_RECORD")
+            return
         if ccnum == CC_STOP:
             if ccval:
+                self.counting = False
                 self.pressed[("cc", ccnum)] = now
                 if self.launcher_active():
                     self.zynseq.libseq.stop()       # every pattern
@@ -559,6 +648,10 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
                 phrase = min(self.phrase_row + self.scroll_v, max(0, self.zynseq.phrases - 1))
                 self.zynseq.libseq.togglePlayState(self.zynseq.scene, phrase, zynseq.PHRASE_CHANNEL)
                 self.notify("Launcher", f"row {phrase + 1}")
+            elif self.counting:
+                pass
+            elif self.wants_count_in():
+                Thread(target=self.run_count_in, daemon=True).start()
             else:
                 cuia("TOGGLE_PLAY")
         elif ccnum == CC_RECORD:
@@ -567,10 +660,6 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
             cuia("MENU")
         elif ccnum == CC_TAP_TEMPO:
             cuia("TAP_TEMPO")
-        elif ccnum == CC_METRONOME:
-            zctrl = self.zynseq.zctrl_metro_mode
-            zctrl.set_value(0 if zctrl.value else 2)
-            self.notify("Metronome", "ON" if zctrl.value else "OFF")
         elif ccnum in (CC_UNDO, CC_REDO):
             # On the FLkey these share a key with Score Log / Record, whose own
             # message can follow: ignore it

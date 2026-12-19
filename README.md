@@ -79,9 +79,9 @@ The FLkey has two USB MIDI ports. FL Studio gets its tight integration by switch
 | Preset ▲ / ▼ | previous / next preset of the active chain |
 | Page ◄ / ► | arrow left / right |
 | Play / Stop | play / stop; in the pattern editor, the pattern; in pad mode Pattern, Play starts/stops the whole launcher row, Stop stops every pattern. Hold Stop = all notes off |
-| Record | in the pattern editor: record what you play into the pattern. Elsewhere: audio recording (MIDI recording in ALT mode) |
+| Record | in the pattern editor: record what you play into the pattern; hold 1 s = clear the pattern (Undo brings it back). Elsewhere: audio recording (MIDI recording in ALT mode) |
 | Score Log | menu |
-| Metronome | metronome on / off |
+| Metronome | metronome on / off. Hold = count-in on / off (on by default): with Record armed in the pattern editor, Play gives one full bar of clicks before the pattern starts, even if the metronome is off |
 | Undo / Redo | undo / redo in the pattern editor |
 | Quantise | in the pattern editor: next quantisation setting. Elsewhere: mixer screen |
 | Tap Tempo | tap tempo |
