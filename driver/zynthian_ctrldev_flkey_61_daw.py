@@ -445,6 +445,16 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
             self.state_manager.send_cuia("ZYNPOT_ABS", [i, ccval / 127.0])
             return
 
+        # Lists and menus: pot 4's position is the position in the list (fully left =
+        # first entry, fully right = last), since the pot can't turn endlessly
+        # (plain lists keep their entries in list_data, grid menus in config)
+        items = getattr(scr, "list_data", None) or getattr(scr, "config", None)
+        if i == 3 and isinstance(items, (list, tuple)) and items and callable(getattr(scr, "select", None)):
+            index = round(ccval / 127.0 * (len(items) - 1))
+            if index != getattr(scr, "index", getattr(scr, "selected_node", None)):
+                self.state_manager.send_cuia("SELECT", [index])
+            return
+
         # Everything else: behave like a Zynthian encoder (relative steps)
         if last is None:
             return

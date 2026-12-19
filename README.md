@@ -85,7 +85,7 @@ The FLkey has two USB MIDI ports. FL Studio gets its tight integration by switch
 | Undo / Redo | undo / redo in the pattern editor |
 | Quantise | in the pattern editor: next quantisation setting. Elsewhere: mixer screen |
 | Tap Tempo | tap tempo |
-| Knobs 1–4 | on a synth's parameter page: the 4 parameters shown (the value jumps to the knob position). Elsewhere they act like Zynthian's encoders: knob 4 scrolls lists, knob 1 on the mixer sets the selected strip's level |
+| Knobs 1–4 | on a synth's parameter page: the 4 parameters shown (the value jumps to the knob position). Elsewhere they act like Zynthian's encoders: knob 4 moves through lists (its position is the position in the list: fully left = first entry, fully right = last; fine-tune with Channel Rack ▲ / ▼), knob 1 on the mixer sets the selected strip's level |
 | Faders 1–8, master | volume of mixer strips 1–8 in screen order, and the main output |
 | Fader buttons 1–8 | mute / unmute strips 1–8. The button under the master fader switches them between mute and solo |
 
