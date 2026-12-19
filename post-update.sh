@@ -23,16 +23,18 @@ else
     need_restart=1
 fi
 
-# 2. FLkey ctrldev driver
-DRV="$UI/zyngine/ctrldev_user/zynthian_ctrldev_flkey_61.py"
-if cmp -s "$LP/zynthian_ctrldev_flkey_61.py" "$DRV"; then
-    echo "FLkey driver: OK"
-else
-    mkdir -p "$(dirname "$DRV")"
-    cp "$LP/zynthian_ctrldev_flkey_61.py" "$DRV"
-    python3 -m py_compile "$DRV" && echo "FLkey driver: installed"
-    need_restart=1
-fi
+# 2. FLkey ctrldev drivers (MIDI port + DAW port)
+for NAME in zynthian_ctrldev_flkey_61 zynthian_ctrldev_flkey_61_daw; do
+    DRV="$UI/zyngine/ctrldev_user/$NAME.py"
+    if cmp -s "$LP/$NAME.py" "$DRV"; then
+        echo "$NAME: OK"
+    else
+        mkdir -p "$(dirname "$DRV")"
+        cp "$LP/$NAME.py" "$DRV"
+        python3 -m py_compile "$DRV" && echo "$NAME: installed"
+        need_restart=1
+    fi
+done
 
 if [ "$need_restart" = 1 ]; then
     echo "Changes made: reboot the Pi (or: systemctl restart zynthian)."

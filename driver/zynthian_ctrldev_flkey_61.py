@@ -3,7 +3,10 @@
 # ******************************************************************************
 # Zynthian control device driver for Novation FLkey 61 (standalone / MIDI port)
 #
-# Uses the FLkey's normal MIDI port ("FLkey 61 IN 1"), not the FL Studio DAW port.
+# Uses the FLkey's normal MIDI port ("FLkey 61 IN 1"). The DAW port ("FLkey 61 IN 2")
+# is handled by zynthian_ctrldev_flkey_61_daw, which this driver loads and which puts
+# the FLkey in DAW mode: the buttons then arrive there, and the button map below only
+# applies if DAW mode isn't active.
 # Only MIDI channel 16 (the FLkey's buttons) is unrouted from chains, so keys,
 # pads, wheels and knobs keep playing/controlling the synths as usual.
 #
@@ -82,9 +85,43 @@ class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
         self.select_pressed_at = None
         self.suppress = {}          # ccnum -> suppress-until timestamp
         self._orig_init_midi_filter = None
+        self._daw = None
+        self._daw_retry_at = 0
+
+    # The FLkey's second port ("FLkey 61 IN 2") is driven by the DAW-mode driver.
+    # Saved states made before that driver existed record "no driver" for the
+    # port, so it wouldn't load by itself: load it from here.
+    DAW_DRIVER = "zynthian_ctrldev_flkey_61_daw"
+    DAW_DEV_ID = "FLkey 61 IN 2"
+
+    def get_daw(self):
+        """The DAW-mode driver instance, loading it if needed (None if unavailable)"""
+        mgr = self.state_manager.ctrldev_manager
+        daw = self._daw
+        if daw is not None and daw.enabled and mgr.drivers.get(daw.idev) is daw:
+            return daw
+        self._daw = None
+        for drv in list(mgr.drivers.values()):
+            if type(drv).__name__ == self.DAW_DRIVER:
+                self._daw = drv
+                return drv
+        now = time()
+        if now >= self._daw_retry_at:
+            self._daw_retry_at = now + 3
+            try:
+                import zynautoconnect
+                for izmip in range(zynautoconnect.max_num_devs):
+                    if zynautoconnect.get_midi_in_devid(izmip) == self.DAW_DEV_ID:
+                        mgr.load_driver(izmip, self.DAW_DRIVER)
+                        self._daw = mgr.drivers.get(izmip)
+                        break
+            except Exception as e:
+                logging.error(f"FLkey: can't load the DAW-mode driver: {e}")
+        return self._daw
 
     def init(self):
         super().init()
+        self.get_daw()
         self.apply_fader_map()
         # Re-apply after Zynthian rebuilds its MIDI filter (e.g. on snapshot load)
         sm = self.state_manager
@@ -120,7 +157,10 @@ class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
         ccnum = ev[1] & 0x7F
         ccval = ev[2] & 0x7F
 
+        daw = self.get_daw()
         if chan == self.BUTTON_CH:
+            if daw and daw.daw_mode and ccnum < self.FADER_FIRST:
+                return True         # in DAW mode the buttons are handled on the DAW port
             try:
                 self.handle_button(ccnum, ccval)
             except Exception as e:
@@ -131,7 +171,9 @@ class zynthian_ctrldev_flkey_61(zynthian_ctrldev_base):
             # Absolute knob -> on-screen controller 0..3. Also still reaches the
             # synth as CC21-24 (normally unassigned CCs), which is harmless.
             try:
-                if not self.set_screen_param(ccnum - 21, ccval / 127.0):
+                if daw:
+                    daw.handle_pot(ccnum - 21, ccval, display=False)
+                elif not self.set_screen_param(ccnum - 21, ccval / 127.0):
                     self.state_manager.send_cuia("ZYNPOT_ABS", [ccnum - 21, ccval / 127.0])
             except Exception as e:
                 logging.error(f"FLkey knob CC{ccnum}: {e}")
