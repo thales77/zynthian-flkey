@@ -21,6 +21,7 @@
 #   Record                record (pattern editor: record into the pattern; hold 1 s: clear the pattern)
 #   Score Log             menu
 #   Metronome             metronome on / off; hold: count-in on / off
+#   Shift + Page < / >    pattern editor: loop one bar shorter / longer
 #   Undo / Redo           undo / redo in the pattern editor
 #   Quantise              pattern editor: next quantisation setting; elsewhere: mixer
 #   Tap Tempo             tap tempo
@@ -512,6 +513,26 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
             libseq.sendMidiCommand(0xB0 | pated.channel, 123, 0)    # all notes off
         self.notify("Pattern cleared", "Undo restores")
 
+    def step_loop_length(self, step):
+        """Make the pattern in the editor one bar longer or shorter (1 bar - 64 beats)"""
+        pated = self.get_pattern_editor()
+        libseq = self.zynseq.libseq
+        bpb = getattr(pated, "bpb", 0) or 4
+        beats = libseq.getBeatsInPattern(pated.pattern)
+        bars = max(1, min(64 // bpb, beats // bpb + step))
+        if bars * bpb == beats:
+            self.notify("Loop length", self.bars_text(bars))
+        elif libseq.getLastStep() >= libseq.getStepsPerBeat() * bars * bpb:
+            # shortening would cut notes off, and that can't be undone
+            self.notify("Bar has notes", "not shortened")
+        else:
+            pated.set_beats_in_pattern(bars * bpb)
+            self.notify("Loop length", self.bars_text(bars))
+
+    @staticmethod
+    def bars_text(bars):
+        return f"{bars} bar" + ("" if bars == 1 else "s")
+
     def wants_count_in(self):
         """Play pressed in the pattern editor, stopped, with Record armed"""
         pated = self.get_pattern_editor()
@@ -638,10 +659,11 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
             # message (measured: bf6b7f bf697f in the same instant): ignore it
             self.suppress[CC_RACK_UP if ccnum == CC_PRESET_UP else CC_RACK_DOWN] = now + 0.05
             self.step_preset(-1 if ccnum == CC_PRESET_UP else 1)
-        elif ccnum == CC_PAGE_LEFT:
-            cuia("ARROW_LEFT")
-        elif ccnum == CC_PAGE_RIGHT:
-            cuia("ARROW_RIGHT")
+        elif ccnum in (CC_PAGE_LEFT, CC_PAGE_RIGHT):
+            if self.shift and self.get_pattern_editor():
+                self.step_loop_length(-1 if ccnum == CC_PAGE_LEFT else 1)
+            else:
+                cuia("ARROW_LEFT" if ccnum == CC_PAGE_LEFT else "ARROW_RIGHT")
         elif ccnum == CC_PLAY:
             if self.launcher_active():
                 # the phrase launcher starts/stops the whole row together
