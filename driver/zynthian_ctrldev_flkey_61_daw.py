@@ -142,6 +142,7 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
         self.pot_last = [None] * 8
         self.pot_acc = [0] * 8
         self.pot_name = [None] * 8
+        self.phrase_row = 0             # launcher row of the last pad touched
         super().__init__(state_manager, idev_in, idev_out)
         self.cols = 8
         self.rows = 2
@@ -472,6 +473,10 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
         scr = zynthian_gui_config.zyngui.get_current_screen_obj()
         return scr if hasattr(scr, "undo_pattern") else None
 
+    def launcher_active(self):
+        """Pads are the launcher and Play/Stop aren't needed by the pattern editor"""
+        return self.pad_layout == LAYOUT_PATTERNS and not self.get_pattern_editor()
+
     def handle_button(self, ccnum, ccval):
         now = time()
         cuia = self.state_manager.send_cuia
@@ -495,7 +500,11 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
         if ccnum == CC_STOP:
             if ccval:
                 self.pressed[("cc", ccnum)] = now
-                cuia("STOP")
+                if self.launcher_active():
+                    self.zynseq.libseq.stop()       # every pattern
+                    self.notify("Launcher", "all stopped")
+                else:
+                    cuia("STOP")
             else:
                 t0 = self.pressed.pop(("cc", ccnum), None)
                 if t0 is not None and now - t0 >= HOLD_TIME:
@@ -517,16 +526,23 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
                 self.step_strip(-1)
             else:
                 cuia("BACK")
-        elif ccnum == CC_PRESET_UP:
-            self.step_preset(-1)
-        elif ccnum == CC_PRESET_DOWN:
-            self.step_preset(1)
+        elif ccnum in (CC_PRESET_UP, CC_PRESET_DOWN):
+            # The FLkey follows a Preset button with the matching Channel Rack
+            # message (measured: bf6b7f bf697f in the same instant): ignore it
+            self.suppress[CC_RACK_UP if ccnum == CC_PRESET_UP else CC_RACK_DOWN] = now + 0.05
+            self.step_preset(-1 if ccnum == CC_PRESET_UP else 1)
         elif ccnum == CC_PAGE_LEFT:
             cuia("ARROW_LEFT")
         elif ccnum == CC_PAGE_RIGHT:
             cuia("ARROW_RIGHT")
         elif ccnum == CC_PLAY:
-            cuia("TOGGLE_PLAY")
+            if self.launcher_active():
+                # the phrase launcher starts/stops the whole row together
+                phrase = min(self.phrase_row + self.scroll_v, max(0, self.zynseq.phrases - 1))
+                self.zynseq.libseq.togglePlayState(self.zynseq.scene, phrase, zynseq.PHRASE_CHANNEL)
+                self.notify("Launcher", f"row {phrase + 1}")
+            else:
+                cuia("TOGGLE_PLAY")
         elif ccnum == CC_RECORD:
             cuia("TOGGLE_RECORD")
         elif ccnum == CC_SCORE_LOG:
@@ -588,6 +604,7 @@ class zynthian_ctrldev_flkey_61_daw(zynthian_ctrldev_zynpad, zynthian_ctrldev_zy
 
         if layout == LAYOUT_PATTERNS:
             if pressed:
+                self.phrase_row = row
                 midi_chan = self.get_filtered_midi_chan_by_index(col + self.scroll_h)
                 if midi_chan is not None:
                     self.zynseq.libseq.togglePlayState(self.zynseq.scene, row + self.scroll_v, midi_chan)
