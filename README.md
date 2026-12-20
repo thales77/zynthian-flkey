@@ -32,8 +32,8 @@ You need SSH access to the Zynthian as `root`.
 From a computer that can reach the Zynthian over SSH:
 
 ```bash
-git clone https://github.com/thales77/zynthian-pi3-flkey.git
-cd zynthian-pi3-flkey
+git clone https://github.com/thales77/zynthian-flkey.git
+cd zynthian-flkey
 ./deploy.sh                      # default host: root@zynthian.local
 ssh root@zynthian.local systemctl restart zynthian
 ```
