@@ -23,17 +23,20 @@ else
     need_restart=1
 fi
 
-# 2. FLkey ctrldev drivers (MIDI port + DAW port)
-for NAME in zynthian_ctrldev_flkey_61 zynthian_ctrldev_flkey_61_daw; do
-    DRV="$UI/zyngine/ctrldev_user/$NAME.py"
-    if cmp -s "$LP/$NAME.py" "$DRV"; then
-        echo "$NAME: OK"
-    else
-        mkdir -p "$(dirname "$DRV")"
-        cp "$LP/$NAME.py" "$DRV"
-        python3 -m py_compile "$DRV" && echo "$NAME: installed"
-        need_restart=1
-    fi
+# 2. FLkey ctrldev drivers (MIDI port + DAW port). Zynthian up to 2612.2 loads user drivers
+#    from zyngine/ctrldev_user, newer versions from zynthian-my-data/ctrldev: keep both.
+for DIR in "$UI/zyngine/ctrldev_user" /zynthian/zynthian-my-data/ctrldev; do
+    for NAME in zynthian_ctrldev_flkey_61 zynthian_ctrldev_flkey_61_daw; do
+        DRV="$DIR/$NAME.py"
+        if cmp -s "$LP/$NAME.py" "$DRV"; then
+            echo "$DRV: OK"
+        else
+            mkdir -p "$DIR"
+            cp "$LP/$NAME.py" "$DRV" && python3 -m py_compile "$DRV" \
+                && echo "$DRV: installed" || { echo "$DRV: INSTALL FAILED"; exit 1; }
+            need_restart=1
+        fi
+    done
 done
 
 if [ "$need_restart" = 1 ]; then

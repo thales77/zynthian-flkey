@@ -40,7 +40,7 @@ ssh root@zynthian.local systemctl restart zynthian
 
 `deploy.sh` copies everything to `/zynthian/config/local-patches/` on the Pi and runs `post-update.sh` there, which:
 
-1. installs the two drivers into `zyngine/ctrldev_user/`;
+1. installs the two drivers into both folders Zynthian may load them from (see [After a Zynthian update](#after-a-zynthian-update));
 2. applies and builds the zynseq patch if it is missing (see [After a Zynthian update](#after-a-zynthian-update));
 3. reports whether a restart is needed.
 
@@ -59,7 +59,7 @@ ssh root@zynthian.local bash /zynthian/config/local-patches/post-update.sh
 The script checks two things and changes only what is missing:
 
 - **zynseq `getTransportState()` export.** Upstream `zynseq.h` does not declare this function inside its `extern "C"` block, so the library exports it with a C++-mangled name. The add-chain → MIDI channel screen then freezes, which means you cannot create chains.
-- **The FLkey drivers** in `zyngine/ctrldev_user/`.
+- **The FLkey drivers.** Zynthian up to 2612.2 loads user drivers from `zynthian-ui/zyngine/ctrldev_user/`. Newer versions load them from `zynthian-my-data/ctrldev/`, which updates leave alone. The script keeps a copy in both.
 
 ## Controls
 
